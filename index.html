@@ -1,0 +1,116 @@
+<!doctype html>
+<html>
+    <head>
+        <title>Rust WASM Swarm</title>
+        <style>
+            body {
+                margin: 0;
+                background: #050505;
+                overflow: hidden;
+            }
+            #stats {
+                position: absolute;
+                color: #0f0;
+                top: 10px;
+                left: 10px;
+                font-family: monospace;
+                pointer-events: none;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="stats">Rust Math Engine: Initializing...</div>
+        <canvas id="canvas"></canvas>
+
+        <script type="module">
+            import init, { calculate_step } from "./pkg/rust_math_engine.js";
+            async function run() {
+                await init();
+
+                const canvas = document.getElementById("canvas");
+                const ctx = canvas.getContext("2d");
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+
+                const particles = Array.from({ length: 150000 }, () => ({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                }));
+
+                let mouseX = 0;
+                let mouseY = 0;
+                let isMouseActive = false; // The toggle flag
+
+                // 1. Detect Mouse State
+                canvas.addEventListener(
+                    "mouseenter",
+                    () => (isMouseActive = true),
+                );
+                canvas.addEventListener(
+                    "mouseleave",
+                    () => (isMouseActive = false),
+                );
+
+                window.addEventListener("mousemove", (e) => {
+                    if (!isMouseActive) return;
+                    const rect = canvas.getBoundingClientRect();
+                    mouseX = e.clientX - rect.left;
+                    mouseY = e.clientY - rect.top;
+                });
+
+                function animate() {
+                    ctx.fillStyle = "rgba(5, 5, 5, 0.15)";
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                    particles.forEach((p) => {
+                        let sim, moveX, moveY;
+
+                        if (isMouseActive) {
+                            // Here is the call the rust method
+                            const result = calculate_step(
+                                p.x,
+                                p.y,
+                                mouseX,
+                                mouseY,
+                            );
+                            sim = result[0];
+                            moveX = result[1];
+                            moveY = result[2];
+                        } else {
+                            // 3. Random Walk (Natural Drift)
+                            sim = 0.08; // Dim glow
+                            moveX = (Math.random() - 0.5) * 2;
+                            moveY = (Math.random() - 0.5) * 2;
+                        }
+
+                        // Render based on state
+                        const hue = isMouseActive ? 180 + sim * 60 : 220;
+                        ctx.fillStyle = `hsla(${hue}, 100%, 50%, ${0.5 + sim * 0.8})`;
+                        ctx.beginPath();
+                        ctx.arc(p.x, p.y, 1 + sim * 5, 0, Math.PI * 2);
+                        ctx.fill();
+
+                        // Movement
+                        if (isMouseActive) {
+                            p.x += moveX * (sim * 2);
+                            p.y += moveY * (sim * 2);
+                        } else {
+                            p.x += Math.random() - 0.5 * 10 * sim;
+                            p.y += Math.random() - 0.5 * 10 * sim;
+                        }
+
+                        // Screen Wrap
+                        if (p.x < 0) p.x = canvas.width;
+                        if (p.x > canvas.width) p.x = 0;
+                        if (p.y < 0) p.y = canvas.height;
+                        if (p.y > canvas.height) p.y = 0;
+                    });
+
+                    requestAnimationFrame(animate);
+                }
+                animate();
+            }
+            run();
+        </script>
+    </body>
+</html>
